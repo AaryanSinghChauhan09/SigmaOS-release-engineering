@@ -1,164 +1,160 @@
-//! SigmaOS-release-engineering — CLI over the persistent release store.
+//! SigmaOS-release-engineering — component release CLI.
 //!
 //! Commands:
-//!   release add <id> <name> [kind] [detail]
-//!   release list
-//!   event add <id> <subject> [detail] [timestamp]
-//!   event list
-//!   stats
-//!
-//! Store location: `--store PATH`, `$SIGMAOS_RELEASE_ENGINEERING_STORE`, else
-//! `$XDG_STATE_HOME/sigmaos/release-engineering.db`.
+//!   version [file]                     read VERSION file
+//!   bump <major|minor|patch> [file]    bump + write VERSION
+//!   changelog <file>                   parse CHANGELOG.md sections
+//!   tags [repo]                        git tags (newest first)
+//!   latest-tag [repo]                  git describe --tags
+//!   notes <version> [repo]             release notes from git log
+//!   validate <version>                 parse-check a version string
 
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-use release_engineering::{Event, Release, ReleaseEngineering};
+use release_engineering::{self as re, BumpPart, Version};
 
 fn fail(msg: impl std::fmt::Display) -> ExitCode {
-    eprintln!("sigmaos-release-engineering: {msg}");
-    ExitCode::FAILURE
+    eprintln!("sigmaos-release: {msg}");
+    ExitCode::from(1)
 }
 
-fn usage() -> ! {
-    eprintln!(
-        "usage: sigmaos-release-engineering [--store PATH] <command>\n\
-         \n\
-         commands:\n\
-         \x20 release add <id> <name> [kind] [detail]\n\
-         \x20 release list\n\
-         \x20 event add <id> <subject> [detail] [timestamp]\n\
-         \x20 event list\n\
-         \x20 stats"
-    );
-    std::process::exit(2);
+fn usage() -> ExitCode {
+    eprintln!("usage: sigmaos-release <version|bump|changelog|tags|latest-tag|notes|validate> ...");
+    ExitCode::from(2)
 }
 
-fn store_path(args: &[String]) -> Result<(PathBuf, Vec<String>), ExitCode> {
-    let mut path = std::env::var("SIGMAOS_RELEASE_ENGINEERING_STORE")
+fn repo_arg(args: &[String], idx: usize) -> PathBuf {
+    args.get(idx)
         .map(PathBuf::from)
-        .ok()
-        .or_else(|| {
-            std::env::var("XDG_STATE_HOME")
-                .ok()
-                .map(|d| PathBuf::from(d).join("sigmaos/release-engineering.db"))
-        })
-        .or_else(|| {
-            std::env::var("HOME")
-                .ok()
-                .map(|h| PathBuf::from(h).join(".local/state/sigmaos/release-engineering.db"))
-        })
-        .unwrap_or_else(|| PathBuf::from("release-engineering.db"));
-    let mut rest = Vec::new();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        if a == "--store" {
-            match it.next() {
-                Some(p) => path = PathBuf::from(p),
-                None => return Err(fail("--store requires a path")),
-            }
-        } else {
-            rest.push(a.clone());
-        }
-    }
-    Ok((path, rest))
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        usage();
-    }
-    let (path, rest) = match store_path(&args) {
-        Ok(v) => v,
-        Err(code) => return code,
+    let Some(cmd) = args.first() else {
+        return usage();
     };
-    let mut store = match ReleaseEngineering::load_from(&path) {
-        Ok(s) => s,
-        Err(e) => return fail(format!("cannot load {}: {e}", path.display())),
-    };
-    let (cmd, rest) = match rest.split_first() {
-        Some((c, sub)) => (c.as_str(), sub),
-        None => usage(),
-    };
-
-    let mut dirty = false;
-    match cmd {
-        "release" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, name) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(n)) => (i.clone(), n.clone()),
-                    _ => usage(),
-                };
-                let kind = rest.get(3).cloned().unwrap_or_else(|| "default".into());
-                let detail = rest.get(4).cloned().unwrap_or_default();
-                match store.add_release(Release {
-                    id,
-                    name,
-                    kind,
-                    detail,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+    match cmd.as_str() {
+        "version" => {
+            let file = args
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("VERSION"));
+            match re::read_version_file(&file) {
+                Ok(v) => {
+                    println!("{v}");
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(format!("cannot read {}: {e}", file.display())),
             }
-            Some("list") => {
-                for it in store.releases() {
-                    println!("{}\t{}\t{}\t{}", it.id, it.name, it.kind, it.detail);
+        }
+        "bump" => {
+            let (part_s, file) = match (args.get(1), args.get(2)) {
+                (Some(p), f) => (
+                    p.clone(),
+                    f.map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from("VERSION")),
+                ),
+                _ => return usage(),
+            };
+            let Some(part) = BumpPart::parse(&part_s) else {
+                return fail(format!("bad bump part {part_s}"));
+            };
+            let cur = match re::read_version_file(&file) {
+                Ok(v) => v,
+                Err(e) => return fail(format!("cannot read {}: {e}", file.display())),
+            };
+            let Some(v) = Version::parse(&cur) else {
+                return fail(format!("cannot parse version {cur:?}"));
+            };
+            let Some(bumped) = v.bump(part) else {
+                return fail("cannot bump non-numeric version");
+            };
+            match re::write_version_file(&file, &bumped.render()) {
+                Ok(()) => {
+                    println!("{} -> {}", cur, bumped.render());
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(format!("write failed: {e}")),
             }
-            _ => usage(),
-        },
-        "event" => match rest.first().map(String::as_str) {
-            Some("add") => {
-                let (id, subject) = match (rest.get(1), rest.get(2)) {
-                    (Some(i), Some(s)) => (i.clone(), s.clone()),
-                    _ => usage(),
-                };
-                let detail = rest.get(3).cloned().unwrap_or_default();
-                let timestamp = match rest.get(4) {
-                    Some(t) => match t.parse::<u64>() {
-                        Ok(v) => v,
-                        Err(_) => return fail(format!("invalid timestamp: {t}")),
-                    },
-                    None => now(),
-                };
-                match store.add_event(Event {
-                    id,
-                    subject,
-                    detail,
-                    timestamp,
-                }) {
-                    Ok(()) => dirty = true,
-                    Err(e) => return fail(e),
+        }
+        "changelog" => {
+            let file = args
+                .get(1)
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("CHANGELOG.md"));
+            match std::fs::read_to_string(&file) {
+                Ok(text) => {
+                    for e in re::parse_changelog(&text) {
+                        let date = if e.date.is_empty() {
+                            "".to_string()
+                        } else {
+                            format!(" ({})", e.date)
+                        };
+                        println!("## [{}]{} — {} items", e.version, date, e.items.len());
+                        for i in &e.items {
+                            println!("  - {i}");
+                        }
+                    }
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(format!("cannot read {}: {e}", file.display())),
             }
-            Some("list") => {
-                for e in store.events() {
-                    println!("{}\t{}\t{}\t{}", e.id, e.subject, e.timestamp, e.detail);
+        }
+        "tags" => {
+            let repo = repo_arg(&args, 1);
+            match re::git_tags(&repo) {
+                Ok(tags) => {
+                    for t in tags {
+                        println!("{t}");
+                    }
+                    ExitCode::SUCCESS
                 }
+                Err(e) => fail(format!("git tag failed: {e}")),
             }
-            _ => usage(),
-        },
-        "stats" => {
-            println!("releases: {}", store.release_count());
-            println!("events: {}", store.event_count());
+        }
+        "latest-tag" => {
+            let repo = repo_arg(&args, 1);
+            match re::latest_tag(&repo) {
+                Ok(t) => {
+                    println!("{t}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(format!("git describe failed: {e}")),
+            }
+        }
+        "notes" => {
+            let Some(version) = args.get(1) else {
+                return usage();
+            };
+            let repo = repo_arg(&args, 2);
+            match re::release_notes(&repo, version) {
+                Ok(notes) => {
+                    print!("{notes}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => fail(format!("notes failed: {e}")),
+            }
+        }
+        "validate" => {
+            let Some(v) = args.get(1) else {
+                return usage();
+            };
+            match Version::parse(v) {
+                Some(p) => {
+                    println!(
+                        "OK: {} (epoch={} upstream={} revision={})",
+                        p.render(),
+                        p.epoch,
+                        p.upstream,
+                        p.revision
+                    );
+                    ExitCode::SUCCESS
+                }
+                None => fail(format!("invalid version {v:?}")),
+            }
         }
         _ => usage(),
     }
-
-    if dirty {
-        if let Err(e) = store.save_to(&path) {
-            return fail(format!("cannot save {}: {e}", path.display()));
-        }
-    }
-    ExitCode::SUCCESS
 }
