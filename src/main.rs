@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SigmaOS-release-engineering — component release CLI.
 //!
 //! Commands:
