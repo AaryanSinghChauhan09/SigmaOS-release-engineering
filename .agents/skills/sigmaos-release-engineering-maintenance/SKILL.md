@@ -1,6 +1,6 @@
 ---
 name: sigmaos-release-engineering-maintenance
-description: Maintain SigmaOS-release-engineering (system): Release Engineering
+description: "Maintain SigmaOS-release-engineering (system): Release Engineering"
 ---
 
 # SigmaOS-release-engineering Maintenance & Parity Skill
