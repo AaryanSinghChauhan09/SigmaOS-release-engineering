@@ -4,7 +4,7 @@ Release Engineering
 
 ## Overview
 
-`SigmaOS-release-engineering` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-release-engineering` — Release Engineering. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
