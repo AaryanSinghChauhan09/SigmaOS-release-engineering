@@ -1,6 +1,6 @@
 # SigmaOS-release-engineering Component Wiki
 
-Release Engineering
+Component release tooling.
 
 ## Component contract
 

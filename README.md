@@ -1,6 +1,6 @@
 # SigmaOS-release-engineering
 
-- **Description:** Release Engineering
+- **Description:** Component release tooling.
 - **Language:** rust · **Maturity:** Implemented
 - **Implementation:** Rust crate — 2 source file(s), ~552 non-empty LOC
 - **Tests:** `tests/` present

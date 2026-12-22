@@ -1,10 +1,10 @@
 # SigmaOS-release-engineering
 
-Release Engineering
+Component release tooling.
 
 ## Overview
 
-`SigmaOS-release-engineering` — Release Engineering. It follows the fleet-wide
+`SigmaOS-release-engineering` — Component release tooling.. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
