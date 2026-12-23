@@ -20,7 +20,7 @@ Use this skill whenever modifying `SigmaOS-release-engineering` code, tests, man
 | **Language** | rust |
 | **License** | GPL-3.0-or-later |
 | **Tier** | Tier 2 |
-| **Provides** | "component" |
+| **Provides** | "sigmaos-release-engineering" |
 | **Depends on** | None declared |
 
 ## 2. Current Status
