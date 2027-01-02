@@ -61,7 +61,7 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "${STAGE}/DEBIAN" \
          "${STAGE}/usr/bin" \
          "${STAGE}/usr/share/doc/sigmaos-release-engineering"
-install -m 755 "target/${TARGET_SUBDIR}${PROFILE}/SigmaOS_release_engineering" \
+install -m 755 "target/${TARGET_SUBDIR}${PROFILE}/SigmaOS-release-engineering" \
         "${STAGE}/usr/bin/sigmaos-release-engineering"
 install -m 644 debian/copyright \
         "${STAGE}/usr/share/doc/sigmaos-release-engineering/copyright"
