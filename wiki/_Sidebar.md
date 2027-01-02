@@ -1,6 +1,7 @@
 ## SigmaOS-release-engineering
 
 - [Home](Home.md)
+- [Development-Plan](Development-Plan.md) — SigmaOS-release-engineering — Development Plan
 - [release-engineering_Wiki](release-engineering_Wiki.md) — SigmaOS-release-engineering Component Wiki
 
 ## Fleet
